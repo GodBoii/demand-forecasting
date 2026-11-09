@@ -1,0 +1,48 @@
+"""Load and validate the Store Item Demand data: 5 years of daily unit sales, 10 stores x 50 items."""
+import hashlib
+import urllib.request
+from pathlib import Path
+
+import pandas as pd
+
+ROOT = Path(__file__).resolve().parents[1]
+DATA = ROOT / "data" / "train.csv"
+# Kaggle "Store Item Demand Forecasting Challenge" train.csv, mirrored on GitHub.
+SOURCE = "https://raw.githubusercontent.com/ugursaricam/store-item-demand-forecasting/HEAD/datasets/train.csv"
+SHA256_PREFIX = "038f25690a65149c"
+KEYS = ["store", "item"]
+
+
+def download(path: Path = DATA) -> Path:
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        print(f"Downloading {SOURCE}")
+        urllib.request.urlretrieve(SOURCE, path)
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    if not digest.startswith(SHA256_PREFIX):
+        raise ValueError(f"{path} has checksum {digest[:16]}, expected {SHA256_PREFIX}: wrong or corrupted file")
+    return path
+
+
+def validate(df: pd.DataFrame) -> pd.DataFrame:
+    """Every store-item must have one row per day with a non-negative whole-number sale."""
+    missing = {"date", "store", "item", "sales"} - set(df.columns)
+    if missing:
+        raise ValueError(f"missing columns: {sorted(missing)}")
+    if df[["date", "store", "item", "sales"]].isna().any().any():
+        raise ValueError("nulls in the data")
+    if (df.sales < 0).any():
+        raise ValueError("negative sales")
+    if df.duplicated(["date", *KEYS]).any():
+        raise ValueError("duplicate store-item-date rows")
+    days = df.date.nunique()
+    per_series = df.groupby(KEYS).size()
+    if (per_series != days).any():
+        raise ValueError(f"gaps: {int((per_series != days).sum())} store-item series are missing days")
+    return df
+
+
+def load(path: Path = DATA) -> pd.DataFrame:
+    df = pd.read_csv(download(path), parse_dates=["date"])
+    df[["store", "item", "sales"]] = df[["store", "item", "sales"]].astype("int32")
+    return validate(df).sort_values([*KEYS, "date"]).reset_index(drop=True)
