@@ -135,8 +135,10 @@ times scale safety stock by roughly √(lead time).
 
 ```bash
 python -m venv .venv
-.venv/Scripts/pip install -r requirements.txt      # or .venv/bin/pip on macOS/Linux
-python -m pytest -q                                # 10 tests (downloads the data on first run)
+# Windows PowerShell: .\.venv\Scripts\Activate.ps1
+# macOS/Linux: source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m pytest -q                                # downloads the data on first run
 python -m demand.backtest --quick                  # 10 series, about a minute
 python -m demand.backtest                          # all 500 series, about 10 minutes
 ```
@@ -154,6 +156,20 @@ demand/
   report.py     results.md and charts
 tests/          leakage, fold layout, baselines and metrics checked by hand
 ```
+
+## Contributing
+
+To work on forecast accuracy without downloading the dataset, install the dependencies
+above and run `python -m pytest -q tests/test_demand.py -k metrics`. Include a small
+example with expected values when proposing a metric change.
+
+- Pass non-empty sales and forecast arrays of the same shape. A column vector and
+  a flat vector would otherwise produce pairwise errors instead of aligned errors.
+- When total sales are zero, WAPE and relative bias return NaN. RMSE and sMAPE
+  still measure the forecast error. A pair of zeros contributes zero to sMAPE.
+- For new features, check that changing sales after the forecast cutoff cannot
+  affect predictions at that cutoff. Run the full tests and quick backtest before
+  submitting a model change. Include the affected folds and baseline comparison.
 
 ## Demo
 

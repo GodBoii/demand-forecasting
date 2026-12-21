@@ -76,3 +76,26 @@ def test_safety_stock_covers_the_target_share_of_weeks():
                          "sales": 100 + rng.normal(0, 10, n)})
     out = evaluate.stock_outcome(hold, evaluate.safety_stock(calib, 0.95))
     assert abs(out["cycle_service_level"] - 0.95) < 0.015
+
+
+@pytest.mark.parametrize("forecast, smape, rmse", [
+    ([0, 0], 0, 0),
+    ([3, 4], 200, np.sqrt(12.5)),
+])
+def test_metrics_without_sales(forecast, smape, rmse):
+    with np.errstate(divide="raise", invalid="raise"):
+        result = evaluate.metrics([0, 0], forecast)
+    assert np.isnan(result["wape"])
+    assert np.isnan(result["bias"])
+    assert result["smape"] == pytest.approx(smape)
+    assert result["rmse"] == pytest.approx(rmse)
+
+
+@pytest.mark.parametrize("sales, forecast", [
+    ([], []),
+    ([1, 2], [1]),
+    ([[1], [2]], [1, 2]),
+])
+def test_metrics_reject_invalid_shapes(sales, forecast):
+    with pytest.raises(ValueError, match="matching, non-empty"):
+        evaluate.metrics(sales, forecast)

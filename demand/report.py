@@ -81,7 +81,14 @@ def fig_backtest(r, out):
 
 def fig_example(r, out, store=2, item=28):
     p = r["pred"]
-    p = p[(p.fold_start == p.fold_start.max()) & (p.store == store) & (p.item == item)]
+    holdout = p[p.fold_start == p.fold_start.max()]
+    p = holdout[(holdout.store == store) & (holdout.item == item)]
+    if p.empty and r.get("quick"):
+        # The CI subset does not include the full report's example series.
+        store, item = holdout[["store", "item"]].sort_values(["store", "item"]).iloc[0]
+        p = holdout[(holdout.store == store) & (holdout.item == item)]
+    if p.empty:
+        raise ValueError(f"No holdout predictions for store {store}, item {item}")
     fig, ax = plt.subplots(figsize=(9, 4))
     actual = p[p.model == "lightgbm"].sort_values("date")
     ax.plot(actual.date, actual.sales, color=INK, lw=1, label="Actual")

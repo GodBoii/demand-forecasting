@@ -7,11 +7,15 @@ KEYS = ["store", "item"]
 
 
 def metrics(y, f) -> dict:
+    """For zero total sales, WAPE and relative bias are undefined (NaN)."""
     y, f = np.asarray(y, float), np.asarray(f, float)
+    if y.shape != f.shape or y.size == 0:
+        raise ValueError("sales and forecasts must have matching, non-empty shapes")
+    total = y.sum()
     denom = np.abs(y) + np.abs(f)
     smape = np.where(denom == 0, 0, 2 * np.abs(f - y) / np.where(denom == 0, 1, denom))
-    return {"wape": np.abs(f - y).sum() / y.sum(), "smape": smape.mean() * 100,
-            "bias": (f - y).sum() / y.sum(), "rmse": float(np.sqrt(np.mean((f - y) ** 2)))}
+    return {"wape": np.abs(f - y).sum() / total if total else np.nan, "smape": smape.mean() * 100,
+            "bias": (f - y).sum() / total if total else np.nan, "rmse": float(np.sqrt(np.mean((f - y) ** 2)))}
 
 
 def weekly(pred: pd.DataFrame, start: pd.Timestamp) -> pd.DataFrame:
