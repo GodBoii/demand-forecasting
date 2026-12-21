@@ -4,7 +4,22 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
+  validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements-validation.txt
+      - run: python -m pip install -r requirements-validation.txt
+      - run: python -m pytest -q tests/test_validation.py
+
   test:
     runs-on: ubuntu-latest
     steps:

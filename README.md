@@ -1,5 +1,7 @@
 # Store-Item Demand Forecasting: From Forecast Error to Safety Stock
 
+[**First contribution**](CONTRIBUTING.md) · [Open tasks](https://github.com/gaurang2-6/demand-forecasting/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22)
+
 **One global LightGBM model forecasts 91 days of daily demand for 500 store-item pairs with 10.8%
 WAPE on an untouched Q4 2017 holdout. That beats Prophet fitted per series (11.6%), last year's
 same day (15.3%) and the hand-made "average of the last four weeks" (19.8%), and LightGBM is the
