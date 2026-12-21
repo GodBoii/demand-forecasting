@@ -3,6 +3,7 @@ import hashlib
 import urllib.request
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -31,8 +32,17 @@ def validate(df: pd.DataFrame) -> pd.DataFrame:
         raise ValueError(f"missing columns: {sorted(missing)}")
     if df[["date", "store", "item", "sales"]].isna().any().any():
         raise ValueError("nulls in the data")
-    if (df.sales < 0).any():
+    if pd.api.types.is_bool_dtype(df.sales) or not pd.api.types.is_numeric_dtype(df.sales):
+        raise ValueError("sales must be numeric")
+    sales = df.sales.to_numpy()
+    if not np.isfinite(sales).all():
+        raise ValueError("non-finite sales")
+    if (sales < 0).any():
         raise ValueError("negative sales")
+    if (sales % 1 != 0).any():
+        raise ValueError("fractional sales")
+    if (sales > np.iinfo(np.int32).max).any():
+        raise ValueError("sales exceed int32 range")
     if df.duplicated(["date", *KEYS]).any():
         raise ValueError("duplicate store-item-date rows")
     days = df.date.nunique()
@@ -43,6 +53,6 @@ def validate(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def load(path: Path = DATA) -> pd.DataFrame:
-    df = pd.read_csv(download(path), parse_dates=["date"])
+    df = validate(pd.read_csv(download(path), parse_dates=["date"])).copy()
     df[["store", "item", "sales"]] = df[["store", "item", "sales"]].astype("int32")
-    return validate(df).sort_values([*KEYS, "date"]).reset_index(drop=True)
+    return df.sort_values([*KEYS, "date"]).reset_index(drop=True)
