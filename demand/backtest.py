@@ -7,6 +7,7 @@ import argparse
 import json
 import time
 
+import numpy as np
 import pandas as pd
 
 from demand import data, evaluate, models
@@ -17,6 +18,27 @@ from demand.features import HORIZON, make_features
 FOLD_STARTS = pd.to_datetime(["2017-01-02", "2017-04-03", "2017-07-03", "2017-10-02"])
 MODELS = ["seasonal_naive", "weekday_average", "prophet", "lightgbm"]
 SERVICE_LEVELS = [0.90, 0.95, 0.98]
+
+
+def align_forecast(actual: pd.DataFrame, prediction: pd.DataFrame, model: str) -> pd.DataFrame:
+    """Return one finite forecast per observed key, in observation order."""
+    keys = ["date", *data.KEYS]
+    missing_columns = {*keys, "forecast"} - set(prediction.columns)
+    if missing_columns:
+        raise ValueError(f"{model}: missing forecast columns: {sorted(missing_columns)}")
+    try:
+        rows = actual.merge(prediction[[*keys, "forecast"]], on=keys, how="left",
+                            validate="one_to_one", indicator=True)
+    except pd.errors.MergeError as exc:
+        raise ValueError(f"{model}: duplicate forecast or observation keys: {exc}") from exc
+    matched = rows["_merge"].eq("both").sum()
+    if matched != len(actual) or matched != len(prediction):
+        missing, extra = len(actual) - matched, len(prediction) - matched
+        raise ValueError(f"{model}: {missing} missing and {extra} extra forecast keys")
+    values = rows["forecast"]
+    if not pd.api.types.is_any_real_numeric_dtype(values) or not np.isfinite(values).fillna(False).all():
+        raise ValueError(f"{model}: forecasts must be finite real numbers")
+    return rows.drop(columns="_merge").assign(model=model)
 
 
 def run_fold(df, featured, start, quick):
@@ -31,7 +53,7 @@ def run_fold(df, featured, start, quick):
         else:
             preds[name] = getattr(models, name)(history, dates)
         timings[name] = time.time() - t
-    out = pd.concat([actual.merge(p, on=["date", "store", "item"]).assign(model=n) for n, p in preds.items()])
+    out = pd.concat([align_forecast(actual, p, name) for name, p in preds.items()])
     return out.assign(fold_start=start), timings, lgb_model
 
 
