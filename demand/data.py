@@ -2,6 +2,7 @@
 import hashlib
 import urllib.request
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import numpy as np
 import pandas as pd
@@ -15,13 +16,22 @@ KEYS = ["store", "item"]
 
 
 def download(path: Path = DATA) -> Path:
-    if not path.exists():
-        path.parent.mkdir(parents=True, exist_ok=True)
-        print(f"Downloading {SOURCE}")
-        urllib.request.urlretrieve(SOURCE, path)
-    digest = hashlib.sha256(path.read_bytes()).hexdigest()
-    if not digest.startswith(SHA256_PREFIX):
-        raise ValueError(f"{path} has checksum {digest[:16]}, expected {SHA256_PREFIX}: wrong or corrupted file")
+    def verify(candidate: Path) -> None:
+        digest = hashlib.sha256(candidate.read_bytes()).hexdigest()
+        if not digest.startswith(SHA256_PREFIX):
+            raise ValueError(f"{path} has checksum {digest[:16]}, expected {SHA256_PREFIX}: wrong or corrupted file")
+
+    if path.exists():
+        verify(path)
+        return path
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    print(f"Downloading {SOURCE}")
+    with TemporaryDirectory(dir=path.parent) as staging:
+        candidate = Path(staging) / path.name
+        urllib.request.urlretrieve(SOURCE, candidate)
+        verify(candidate)
+        candidate.replace(path)
     return path
 
 
